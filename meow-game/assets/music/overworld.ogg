@@ -1,0 +1,8 @@
+<!-- Placeholder OGG file - will be replaced with actual music -->
+<!-- This is a minimal valid OGG skeleton -->
+<OggS>
+<rate>44100</rate>
+<channels>2</channels>
+<serialno>0</serialno>
+<pagepos>0</pagepos>
+</OggS>
