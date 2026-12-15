@@ -1,676 +1,579 @@
-local gameState = "playing" -- playing, gameover, won
-local currentLevel = 1
-local gravity = 800
-local jumpForce = -400
-local fallDeathY = 640
+local mode = "menu" -- menu, playing, dead, won
+local selectedStage = 1
+local stageNum = 1
+local gravity = 820
+local jumpPower = -410
+local pitY = 630
+
 local score = 0
-local totalCoins = 0
-local cameraX = 0
-local enemySpawnPulse = 0
+local camX = 0
+local muted = false
+local t = 0
 
-local player = {}
-local level = {}
+local cat = {}
+local tiles = {}
 local coins = {}
-local enemies = {}
-local goal = {}
+local baddies = {}
+local flag = {}
+local popups = {}
 
-local music
-local jumpSound
-local coinSound
-local stompSound
-local enemySpawnSound
-local deathSound
-local winSound
+local sprites = {}
+local sounds = {}
+local tracks = {}
+local activeTrack = nil
 
-local levelsData = {
+local playBtn = {x = 120, y = 265, w = 160, h = 44}
+
+local levels = {
     {
-        name = "Stage 1 - Rooftops",
-        spawn = {x = 80, y = 450},
-        goal = {x = 180, y = 64, width = 36, height = 36},
-        platforms = {
-            {x = 0, y = 500, width = 260, height = 20},
-            {x = 310, y = 500, width = 180, height = 20},
-            {x = 50, y = 400, width = 110, height = 20},
-            {x = 200, y = 300, width = 120, height = 20},
-            {x = 350, y = 200, width = 110, height = 20},
-            {x = 150, y = 100, width = 110, height = 20}
+        name = "Rooftops",
+        spawn = {70, 450},
+        goal = {185, 64, 36, 36},
+        tiles = {
+            {0, 500, 250, 20},
+            {305, 500, 190, 20},
+            {50, 400, 110, 20},
+            {200, 300, 120, 20},
+            {350, 200, 110, 20},
+            {150, 100, 110, 20}
         },
-        coins = {
-            {x = 100, y = 365, width = 20, height = 20},
-            {x = 250, y = 265, width = 20, height = 20},
-            {x = 395, y = 165, width = 20, height = 20}
-        },
-        enemies = {
-            {x = 150, y = 468, w = 32, h = 32, dir = 1, range = 65},
-            {x = 245, y = 268, w = 32, h = 32, dir = -1, range = 40}
+        coins = {{100, 368}, {250, 268}, {395, 168}},
+        baddies = {
+            {150, 468, 1, 65},
+            {245, 268, -1, 40}
         }
     },
     {
-        name = "Stage 2 - Sky Gaps",
-        spawn = {x = 60, y = 450},
-        goal = {x = 390, y = 84, width = 36, height = 36},
-        platforms = {
-            {x = 0, y = 500, width = 150, height = 20},
-            {x = 210, y = 450, width = 130, height = 20},
-            {x = 390, y = 380, width = 130, height = 20},
-            {x = 220, y = 290, width = 120, height = 20},
-            {x = 80, y = 210, width = 110, height = 20},
-            {x = 360, y = 120, width = 120, height = 20}
+        name = "Sky Gaps",
+        spawn = {55, 450},
+        goal = {395, 84, 36, 36},
+        tiles = {
+            {0, 500, 145, 20},
+            {210, 450, 130, 20},
+            {390, 380, 130, 20},
+            {220, 290, 120, 20},
+            {80, 210, 110, 20},
+            {360, 120, 120, 20}
         },
-        coins = {
-            {x = 265, y = 415, width = 20, height = 20},
-            {x = 270, y = 255, width = 20, height = 20},
-            {x = 125, y = 175, width = 20, height = 20},
-            {x = 410, y = 85, width = 20, height = 20}
-        },
-        enemies = {
-            {x = 250, y = 418, w = 32, h = 32, dir = 1, range = 40},
-            {x = 430, y = 348, w = 32, h = 32, dir = -1, range = 40},
-            {x = 115, y = 178, w = 32, h = 32, dir = 1, range = 30}
+        coins = {{265, 418}, {270, 258}, {125, 178}, {410, 88}},
+        baddies = {
+            {250, 418, 1, 40},
+            {430, 348, -1, 40},
+            {115, 178, 1, 30}
         }
     },
     {
-        name = "Stage 3 - Summit",
-        spawn = {x = 50, y = 450},
-        goal = {x = 80, y = 64, width = 36, height = 36},
-        platforms = {
-            {x = 0, y = 500, width = 140, height = 20},
-            {x = 190, y = 430, width = 110, height = 20},
-            {x = 350, y = 360, width = 120, height = 20},
-            {x = 200, y = 270, width = 110, height = 20},
-            {x = 40, y = 190, width = 110, height = 20},
-            {x = 210, y = 130, width = 110, height = 20},
-            {x = 50, y = 100, width = 100, height = 20}
+        name = "Summit",
+        spawn = {50, 450},
+        goal = {80, 64, 36, 36},
+        tiles = {
+            {0, 500, 140, 20},
+            {190, 430, 110, 20},
+            {350, 360, 120, 20},
+            {200, 270, 110, 20},
+            {40, 190, 110, 20},
+            {210, 130, 110, 20},
+            {50, 100, 100, 20}
         },
-        coins = {
-            {x = 235, y = 395, width = 20, height = 20},
-            {x = 400, y = 325, width = 20, height = 20},
-            {x = 245, y = 235, width = 20, height = 20},
-            {x = 255, y = 95, width = 20, height = 20}
-        },
-        enemies = {
-            {x = 225, y = 398, w = 32, h = 32, dir = 1, range = 35},
-            {x = 390, y = 328, w = 32, h = 32, dir = -1, range = 40},
-            {x = 235, y = 238, w = 32, h = 32, dir = 1, range = 35},
-            {x = 245, y = 98, w = 32, h = 32, dir = -1, range = 35}
+        coins = {{235, 398}, {400, 328}, {245, 238}, {255, 98}},
+        baddies = {
+            {225, 398, 1, 35},
+            {390, 328, -1, 40},
+            {235, 238, 1, 35},
+            {245, 98, -1, 35}
         }
     }
 }
 
-local function makeEnemy(x, y, width, height, direction, patrolRange)
-    return {
-        spawnX = x,
-        spawnY = y,
-        x = x,
-        y = y,
-        width = width,
-        height = height,
-        moving = true,
-        direction = direction or 1,
-        speed = 65,
-        patrolRange = patrolRange or 70,
-        respawnTimer = 0,
-        active = true
-    }
+local function makeSprite(w, h, pixelFn)
+    local data = love.image.newImageData(w, h)
+    data:mapPixel(pixelFn)
+    local img = love.graphics.newImage(data)
+    img:setFilter("nearest", "nearest")
+    return img
 end
 
--- Smooth envelope helper: prevents harsh clicks and pops
-local function adsrEnvelope(progress, attack, release)
-    local env = 1.0
-    if attack > 0 and progress < attack then
-        env = progress / attack
+local function makeSound(dur, fn, vol, loop)
+    local rate = 44100
+    local n = math.floor(rate * dur)
+    local sd = love.sound.newSoundData(n)
+    for i = 0, n - 1 do
+        local sec = i / rate
+        local p = i / math.max(1, n - 1)
+        sd:setSample(i, fn(sec, p) * (vol or 0.25))
     end
-    if release > 0 and progress > (1.0 - release) then
-        local rem = (1.0 - progress) / release
-        env = math.min(env, math.max(0, rem))
-    end
-    return env * env
+    local src = love.audio.newSource(sd, "static")
+    src:setLooping(loop or false)
+    return src
 end
 
--- Warm triangle + soft octave bell melody loop
-local function createPlaceholderMusic()
-    local sampleRate = 44100
-    -- Pleasant major pentatonic progression (C5, E5, G5, A5, G5, E5, D5, G4)
-    local notes = {523.25, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 392.00}
-    local noteDuration = 0.20
-    local length = math.floor(sampleRate * (#notes * noteDuration))
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local t = i / sampleRate
-        local noteIdx = math.floor(t / noteDuration) % #notes + 1
-        local localT = t % noteDuration
-        local p = localT / noteDuration
-        local freq = notes[noteIdx]
-
-        -- Triangle wave for soft body + quiet sine overtone
-        local phase = (freq * localT) % 1.0
-        local tri = 4.0 * math.abs(phase - 0.5) - 1.0
-        local bell = math.sin(2 * math.pi * freq * localT) * 0.65 +
-                     math.sin(2 * math.pi * (freq * 2) * localT) * 0.12
-        local mix = (tri * 0.45 + bell * 0.55) * adsrEnvelope(p, 0.08, 0.35)
-        data:setSample(i, mix * 0.18)
-    end
-
-    local source = love.audio.newSource(data, "static")
-    source:setLooping(true)
-    source:setVolume(0.45)
-    source:play()
-    return source
-end
-
--- Soft rising hop sound
-local function createJumpSound()
-    local sampleRate = 44100
-    local duration = 0.16
-    local length = math.floor(sampleRate * duration)
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local p = i / (length - 1)
-        local t = i / sampleRate
-        local freq = 260 + (p ^ 0.7) * 320
-        local env = adsrEnvelope(p, 0.06, 0.55)
-        local sample = math.sin(2 * math.pi * freq * t) * 0.8 +
-                       math.sin(2 * math.pi * freq * 1.5 * t) * 0.15
-        data:setSample(i, sample * 0.24 * env)
-    end
-
-    return love.audio.newSource(data, "static")
-end
-
--- Bright two-note coin chime (B5 -> E6)
-local function createCoinSound()
-    local sampleRate = 44100
-    local duration = 0.22
-    local length = math.floor(sampleRate * duration)
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local p = i / (length - 1)
-        local t = i / sampleRate
-        local freq = (p < 0.38) and 987.77 or 1318.51
-        local localP = (p < 0.38) and (p / 0.38) or ((p - 0.38) / 0.62)
-        local env = adsrEnvelope(localP, 0.05, 0.7)
-        local tone = math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(2 * math.pi * freq * 2 * t)
-        data:setSample(i, tone * 0.20 * env)
-    end
-
-    return love.audio.newSource(data, "static")
-end
-
--- Punchy low-mid bounce thud + sparkle
-local function createStompSound()
-    local sampleRate = 44100
-    local duration = 0.18
-    local length = math.floor(sampleRate * duration)
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local p = i / (length - 1)
-        local t = i / sampleRate
-        local freq = 340 - p * 170 + (p > 0.5 and 220 or 0)
-        local env = adsrEnvelope(p, 0.05, 0.6)
-        local sample = math.sin(2 * math.pi * freq * t) * 0.75 +
-                       math.sin(2 * math.pi * (freq * 0.5) * t) * 0.25
-        data:setSample(i, sample * 0.28 * env)
-    end
-
-    return love.audio.newSource(data, "static")
-end
-
--- Gentle shimmer scaled by spawnX position
-local function createEnemySpawnSound()
-    local sampleRate = 44100
-    local duration = 0.24
-    local length = math.floor(sampleRate * duration)
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local p = i / (length - 1)
-        local t = i / sampleRate
-        local freq = 330 + p * 330
-        local env = adsrEnvelope(p, 0.12, 0.55)
-        local sample = math.sin(2 * math.pi * freq * t) * 0.7 +
-                       math.sin(2 * math.pi * freq * 2 * t) * 0.2
-        data:setSample(i, sample * 0.18 * env)
-    end
-
-    return love.audio.newSource(data, "static")
-end
-
--- Descending gentle slide for game over
-local function createDeathSound()
-    local sampleRate = 44100
-    local duration = 0.45
-    local length = math.floor(sampleRate * duration)
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local p = i / (length - 1)
-        local t = i / sampleRate
-        local freq = 392.0 * (1.0 - p * 0.58)
-        local env = adsrEnvelope(p, 0.05, 0.6)
-        local sample = math.sin(2 * math.pi * freq * t) * 0.75 +
-                       math.sin(2 * math.pi * freq * 0.5 * t) * 0.25
-        data:setSample(i, sample * 0.24 * env)
-    end
-
-    return love.audio.newSource(data, "static")
-end
-
--- Cheerful ascending arpeggio for clearing a stage
-local function createWinSound()
-    local sampleRate = 44100
-    local notes = {523.25, 659.25, 783.99, 1046.50}
-    local noteLen = 0.10
-    local totalLen = #notes * noteLen
-    local length = math.floor(sampleRate * totalLen)
-    local data = love.sound.newSoundData(length)
-
-    for i = 0, length - 1 do
-        local t = i / sampleRate
-        local idx = math.min(#notes, math.floor(t / noteLen) + 1)
-        local lp = (t % noteLen) / noteLen
-        local env = adsrEnvelope(lp, 0.08, 0.5)
-        local freq = notes[idx]
-        local sample = math.sin(2 * math.pi * freq * t) * 0.75 +
-                       math.sin(2 * math.pi * freq * 2 * t) * 0.2
-        data:setSample(i, sample * 0.22 * env)
-    end
-
-    return love.audio.newSource(data, "static")
-end
-
-local function loadAssets()
-    local ok, loadedMusic = pcall(function()
-        return love.audio.newSource("assets/music/overworld.ogg", "stream")
-    end)
-    if ok and loadedMusic then
-        music = loadedMusic
-        music:setLooping(true)
-        music:play()
-    else
-        music = createPlaceholderMusic()
-    end
-
-    local okJump, loadedJump = pcall(function()
-        return love.audio.newSource("assets/sounds/jump.ogg", "static")
-    end)
-    jumpSound = (okJump and loadedJump) and loadedJump or createJumpSound()
-    jumpSound:setVolume(0.5)
-
-    local okCoin, loadedCoin = pcall(function()
-        return love.audio.newSource("assets/sounds/coin.ogg", "static")
-    end)
-    coinSound = (okCoin and loadedCoin) and loadedCoin or createCoinSound()
-    coinSound:setVolume(0.65)
-
-    local okStomp, loadedStomp = pcall(function()
-        return love.audio.newSource("assets/sounds/stomp.ogg", "static")
-    end)
-    stompSound = (okStomp and loadedStomp) and loadedStomp or createStompSound()
-    stompSound:setVolume(0.75)
-
-    enemySpawnSound = createEnemySpawnSound()
-    deathSound = createDeathSound()
-    winSound = createWinSound()
-end
-
-local function triggerGameOver()
-    if gameState ~= "gameover" then
-        gameState = "gameover"
-        if deathSound then
-            deathSound:stop()
-            deathSound:play()
+local function makeLoopTrack(notes, step, vol, waveMode)
+    return makeSound(#notes * step, function(sec)
+        local idx = math.floor(sec / step) % #notes + 1
+        local lt = sec % step
+        local lp = lt / step
+        local env = math.sin(math.min(1, lp * 6) * math.pi * 0.5) * (1 - lp * 0.65)
+        local f = notes[idx]
+        local base = math.sin(2 * math.pi * f * lt)
+        if waveMode == "tri" then
+            local phase = (f * lt) % 1.0
+            base = (4.0 * math.abs(phase - 0.5) - 1.0) * 0.65 + base * 0.35
+        elseif waveMode == "fifth" then
+            base = base * 0.7 + math.sin(2 * math.pi * (f * 1.5) * lt) * 0.25
+        else
+            base = base * 0.75 + math.sin(2 * math.pi * (f * 2) * lt) * 0.2
         end
+        return base * env
+    end, vol or 0.14, true)
+end
+
+local function setMusic(key)
+    local nextTrack = tracks[key]
+    if activeTrack and activeTrack ~= nextTrack then
+        activeTrack:stop()
+    end
+    activeTrack = nextTrack
+    if activeTrack and not muted then
+        activeTrack:play()
     end
 end
 
-local function triggerWin()
-    if gameState ~= "won" then
-        gameState = "won"
-        score = score + 250
-        if winSound then
-            winSound:stop()
-            winSound:play()
+local function loadAllAssets()
+    sprites.cat = makeSprite(16, 16, function(x, y)
+        local ear = (y < 5 and ((x >= 2 and x <= 5) or (x >= 10 and x <= 13)))
+        local body = (y >= 4 and y <= 14 and x >= 2 and x <= 13)
+        if not (ear or body) then return 0, 0, 0, 0 end
+        if y == 7 and (x == 9 or x == 11) then return 0.1, 0.1, 0.12, 1 end
+        if y == 9 and x == 12 then return 1, 0.5, 0.6, 1 end
+        return 0.96, 0.58, 0.12, 1
+    end)
+
+    sprites.enemy = makeSprite(16, 16, function(x, y)
+        if x < 1 or x > 14 or y < 2 or y > 14 then return 0, 0, 0, 0 end
+        if y >= 5 and y <= 7 and (x == 4 or x == 11) then return 0.1, 0.1, 0.12, 1 end
+        return 0.9, 0.22, 0.25, 1
+    end)
+
+    sprites.coin = makeSprite(12, 12, function(x, y)
+        local dx = x - 5.5
+        local dy = y - 5.5
+        if dx * dx + dy * dy <= 22 then
+            return 1, 0.84, 0.12, 1
         end
-    end
+        return 0, 0, 0, 0
+    end)
+
+    sprites.tile = makeSprite(16, 16, function(_, y)
+        if y < 4 then return 0.28, 0.78, 0.38, 1 end
+        return 0.45, 0.42, 0.48, 1
+    end)
+
+    sprites.flag = makeSprite(16, 16, function(x, y)
+        if x >= 1 and x <= 3 then return 0.92, 0.92, 0.96, 1 end
+        if x > 3 and x <= 14 and y >= 2 and y <= 9 then return 0.15, 0.85, 0.35, 1 end
+        return 0, 0, 0, 0
+    end)
+
+    sounds.jump = makeSound(0.14, function(_, p)
+        local env = (1 - p) * math.min(1, p * 10)
+        return math.sin(2 * math.pi * (260 + p * 300) * p * 0.14) * env
+    end, 0.24)
+
+    sounds.coin = makeSound(0.18, function(sec, p)
+        local freq = (p < 0.4) and 987.77 or 1318.51
+        return math.sin(2 * math.pi * freq * sec) * ((1 - p) ^ 1.5)
+    end, 0.22)
+
+    sounds.stomp = makeSound(0.16, function(sec, p)
+        local freq = 320 - p * 160
+        return math.sin(2 * math.pi * freq * sec) * ((1 - p) ^ 1.4)
+    end, 0.28)
+
+    sounds.die = makeSound(0.40, function(sec, p)
+        return math.sin(2 * math.pi * (380 - p * 220) * sec) * (1 - p)
+    end, 0.24)
+
+    sounds.win = makeSound(0.44, function(sec, p)
+        local notes = {523.25, 659.25, 783.99, 1046.5}
+        local idx = math.min(#notes, math.floor(p * #notes) + 1)
+        return math.sin(2 * math.pi * notes[idx] * sec) * (1 - p * 0.4)
+    end, 0.22)
+
+    -- Chill cozy title screen loop
+    tracks.menu = makeLoopTrack({392.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 493.88}, 0.26, 0.13, "tri")
+    -- Stage 1: upbeat major bounce
+    tracks.stage1 = makeLoopTrack({523.25, 659.25, 783.99, 659.25, 587.33, 783.99, 659.25, 440.00}, 0.20, 0.14, "bell")
+    -- Stage 2: airy sky fifths
+    tracks.stage2 = makeLoopTrack({440.00, 523.25, 659.25, 783.99, 698.46, 659.25, 523.25, 587.33}, 0.19, 0.14, "fifth")
+    -- Stage 3: brisk summit climb
+    tracks.stage3 = makeLoopTrack({587.33, 739.99, 880.00, 987.77, 880.00, 783.99, 659.25, 739.99}, 0.17, 0.15, "tri")
+
+    setMusic("menu")
 end
 
-local function loadLevel(idx, resetScore)
-    currentLevel = ((idx - 1) % #levelsData) + 1
-    if resetScore then
-        score = 0
-    end
+local function playSound(snd, pitch)
+    if muted or not snd then return end
+    snd:stop()
+    snd:setPitch(pitch or 1)
+    snd:play()
+end
 
-    local data = levelsData[currentLevel]
-    gameState = "playing"
-    cameraX = 0
-    enemySpawnPulse = 0
+local function spawnPopup(x, y, label, col)
+    table.insert(popups, {x = x, y = y, vy = -45, life = 0.75, label = label, col = col})
+end
 
-    player = {
-        x = data.spawn.x,
-        y = data.spawn.y,
-        width = 32,
-        height = 32,
-        dy = 0,
-        onGround = false,
+local function startStage(n, resetScore)
+    stageNum = ((n - 1) % #levels) + 1
+    selectedStage = stageNum
+    if resetScore then score = 0 end
+
+    local data = levels[stageNum]
+    mode = "playing"
+    camX = 0
+    popups = {}
+    setMusic("stage" .. stageNum)
+
+    cat = {
+        x = data.spawn[1],
+        y = data.spawn[2],
+        w = 32,
+        h = 32,
+        vx = 0,
+        vy = 0,
+        grounded = false,
+        coyote = 0,
+        jumpBuffer = 0,
         facingRight = true,
-        animationFrame = 1,
-        animationTimer = 0
+        step = 0
     }
 
-    level = {}
-    for i, p in ipairs(data.platforms) do
-        level[i] = {x = p.x, y = p.y, width = p.width, height = p.height or 20}
+    tiles = {}
+    for _, p in ipairs(data.tiles) do
+        table.insert(tiles, {x = p[1], y = p[2], w = p[3], h = p[4]})
     end
 
     coins = {}
-    for i, c in ipairs(data.coins) do
-        coins[i] = {x = c.x, y = c.y, width = c.width or 20, height = c.height or 20, collected = false}
+    for _, c in ipairs(data.coins) do
+        table.insert(coins, {x = c[1], y = c[2], w = 20, h = 20, got = false})
     end
 
-    enemies = {}
-    for i, e in ipairs(data.enemies) do
-        enemies[i] = makeEnemy(e.x, e.y, e.w or 32, e.h or 32, e.dir or 1, e.range or 60)
+    baddies = {}
+    for _, e in ipairs(data.baddies) do
+        table.insert(baddies, {
+            homeX = e[1], homeY = e[2],
+            x = e[1], y = e[2],
+            w = 32, h = 32,
+            dir = e[3], range = e[4],
+            speed = 65,
+            alive = true,
+            respawn = 0
+        })
     end
 
-    goal = {
-        x = data.goal.x,
-        y = data.goal.y,
-        width = data.goal.width or 36,
-        height = data.goal.height or 36
-    }
-
-    totalCoins = #coins
+    flag = {x = data.goal[1], y = data.goal[2], w = data.goal[3], h = data.goal[4]}
 end
 
-local function spawnEnemyAt(enemy)
-    enemy.x = enemy.spawnX
-    enemy.y = enemy.spawnY
-    enemy.active = true
-    enemy.respawnTimer = 0
-    enemySpawnPulse = 1.0
-
-    if enemySpawnSound then
-        local pitch = 0.85 + ((enemy.spawnX % 200) / 200) * 0.45
-        enemySpawnSound:setPitch(pitch)
-        enemySpawnSound:play()
-    end
+local function hitBox(a, b)
+    return a.x < b.x + b.w and a.x + a.w > b.x and
+           a.y < b.y + b.h and a.y + a.h > b.y
 end
 
-local function checkCollision(a, b)
-    if not a or not b then
-        return false
-    end
-    local aw = a.width or a.w
-    local ah = a.height or a.h or 20
-    local bw = b.width or b.w
-    local bh = b.height or b.h or 20
-    if not (a.x and a.y and aw and ah and b.x and b.y and bw and bh) then
-        return false
-    end
-
-    return a.x < b.x + bw and
-           a.x + aw > b.x and
-           a.y < b.y + bh and
-           a.y + ah > b.y
+local function killCat()
+    if mode == "dead" then return end
+    mode = "dead"
+    playSound(sounds.die)
 end
 
-local function countUncollectedCoins()
-    local count = 0
-    for _, coin in ipairs(coins) do
-        if not coin.collected then
-            count = count + 1
-        end
-    end
-    return count
+local function finishStage()
+    if mode == "won" then return end
+    mode = "won"
+    score = score + 250
+    playSound(sounds.win)
 end
 
-local function drawPlayer(x, y, w, h)
-    love.graphics.setColor(1, 0.65, 0)
-    love.graphics.rectangle("fill", x, y, w, h)
-    love.graphics.polygon("fill", x + 3, y, x + 9, y - 7, x + 13, y)
-    love.graphics.polygon("fill", x + w - 13, y, x + w - 9, y - 7, x + w - 3, y)
-    love.graphics.setColor(0, 0, 0)
-    love.graphics.circle("fill", x + w * 0.65, y + h * 0.35, 3)
-end
-
-local function drawBackground()
-    for i = 0, love.graphics.getWidth() do
-        local ratio = i / love.graphics.getWidth()
-        love.graphics.setColor(0.3 + ratio * 0.2, 0.6, 1.0)
-        love.graphics.points(i, 0)
-    end
-
+local function drawSprite(img, x, y, w, h, flip)
     love.graphics.setColor(1, 1, 1)
-    love.graphics.ellipse("fill", 50, 80, 40, 20)
-    love.graphics.ellipse("fill", 200, 60, 50, 25)
-    love.graphics.ellipse("fill", 350, 70, 30, 15)
+    if not img then
+        love.graphics.rectangle("fill", x, y, w, h)
+        return
+    end
+    local sx = (w / img:getWidth()) * (flip and -1 or 1)
+    local sy = h / img:getHeight()
+    local drawX = flip and (x + w) or x
+    love.graphics.draw(img, drawX, y, 0, sx, sy)
+end
 
-    love.graphics.setColor(1, 0.8, 0.2)
-    love.graphics.circle("fill", 380, 50, 25)
+local function drawMenu()
+    love.graphics.setColor(0.08, 0.1, 0.16, 0.72)
+    love.graphics.rectangle("fill", 36, 95, 328, 370, 12, 12)
+
+    love.graphics.setColor(1, 0.78, 0.25)
+    love.graphics.printf("MEOW", 0, 122, 400, "center")
+
+    drawSprite(sprites.cat, 180, 156, 40, 40, false)
+
+    love.graphics.setColor(0.85, 0.9, 0.98)
+    love.graphics.printf("Stage: " .. selectedStage .. " - " .. levels[selectedStage].name, 0, 212, 400, "center")
+    love.graphics.printf("Use Left/Right or 1-3 to switch", 0, 234, 400, "center")
+
+    local hover = false
+    local mx, my = love.mouse.getPosition()
+    if mx >= playBtn.x and mx <= playBtn.x + playBtn.w and my >= playBtn.y and my <= playBtn.y + playBtn.h then
+        hover = true
+    end
+    love.graphics.setColor(hover and 0.3 or 0.2, hover and 0.85 or 0.72, 0.42)
+    love.graphics.rectangle("fill", playBtn.x, playBtn.y, playBtn.w, playBtn.h, 8, 8)
+    love.graphics.setColor(0.08, 0.1, 0.12)
+    love.graphics.printf("PLAY", playBtn.x, playBtn.y + 14, playBtn.w, "center")
+
+    love.graphics.setColor(0.9, 0.92, 0.96)
+    love.graphics.printf("Move: A/D or Arrows   Jump: Space/W", 0, 336, 400, "center")
+    love.graphics.printf("Stomp red baddies, grab coins, hit flag", 0, 358, 400, "center")
+    love.graphics.printf("Fall below screen = Game Over", 0, 380, 400, "center")
+    love.graphics.printf("M: " .. (muted and "Unmute" or "Mute") .. "   |   Esc: Quit", 0, 418, 400, "center")
 end
 
 function love.load()
-    love.window.setTitle("Meow - Super Mario Style")
+    love.window.setTitle("Meow")
     love.window.setMode(400, 600)
-    loadAssets()
-    loadLevel(1, true)
+    loadAllAssets()
 end
 
 function love.update(dt)
-    if enemySpawnPulse > 0 then
-        enemySpawnPulse = math.max(0, enemySpawnPulse - dt * 2.5)
+    t = t + dt
+
+    for i = #popups, 1, -1 do
+        local p = popups[i]
+        p.y = p.y + p.vy * dt
+        p.life = p.life - dt
+        if p.life <= 0 then table.remove(popups, i) end
     end
 
-    if music and music.setPitch then
-        local nearestDist = 9999
-        for _, enemy in ipairs(enemies) do
-            if enemy.active then
-                local dx = enemy.x - player.x
-                local dy = enemy.y - player.y
-                local dist = math.sqrt(dx * dx + dy * dy)
-                if dist < nearestDist then
-                    nearestDist = dist
-                end
-            end
-        end
-        local tension = math.max(0, 1 - (nearestDist / 260))
-        music:setPitch(1.0 + tension * 0.14)
-    end
+    if mode == "playing" then
+        local dir = 0
+        if love.keyboard.isDown("left", "a") then dir = dir - 1 end
+        if love.keyboard.isDown("right", "d") then dir = dir + 1 end
 
-    if gameState == "playing" then
-        player.dy = player.dy + gravity * dt
-
-        if love.keyboard.isDown("right") or love.keyboard.isDown("d") then
-            player.x = player.x + 200 * dt
-            player.facingRight = true
-        end
-        if love.keyboard.isDown("left") or love.keyboard.isDown("a") then
-            player.x = player.x - 200 * dt
-            player.facingRight = false
+        if dir ~= 0 then
+            cat.vx = dir * 205
+            cat.facingRight = dir > 0
+            cat.step = cat.step + dt * 10
+        else
+            cat.vx = cat.vx * (1 - math.min(1, dt * 18))
+            if math.abs(cat.vx) < 4 then cat.vx = 0 end
+            cat.step = 0
         end
 
-        if (love.keyboard.isDown("space") or love.keyboard.isDown("w") or love.keyboard.isDown("up")) and player.onGround then
-            player.dy = jumpForce
-            player.onGround = false
-            jumpSound:stop()
-            jumpSound:play()
+        cat.coyote = cat.grounded and 0.09 or math.max(0, cat.coyote - dt)
+        cat.jumpBuffer = math.max(0, cat.jumpBuffer - dt)
+
+        if cat.jumpBuffer > 0 and cat.coyote > 0 then
+            cat.vy = jumpPower
+            cat.grounded = false
+            cat.coyote = 0
+            cat.jumpBuffer = 0
+            playSound(sounds.jump, 0.96 + math.random() * 0.08)
         end
 
-        local prevBottom = player.y + player.height
-        player.y = player.y + player.dy * dt
-        local currBottom = player.y + player.height
+        cat.vy = cat.vy + gravity * dt
+        cat.x = math.max(0, cat.x + cat.vx * dt)
 
-        player.onGround = false
-        for _, platform in ipairs(level) do
-            if player.dy >= 0 and
-               player.x + player.width > platform.x and
-               player.x < platform.x + platform.width and
-               prevBottom <= platform.y + 6 and
-               currBottom >= platform.y then
-                player.y = platform.y - player.height
-                player.dy = 0
-                player.onGround = true
+        local oldBottom = cat.y + cat.h
+        cat.y = cat.y + cat.vy * dt
+        local newBottom = cat.y + cat.h
+
+        cat.grounded = false
+        for _, plat in ipairs(tiles) do
+            if cat.vy >= 0 and
+               cat.x + cat.w > plat.x and
+               cat.x < plat.x + plat.w and
+               oldBottom <= plat.y + 7 and
+               newBottom >= plat.y then
+                cat.y = plat.y - cat.h
+                cat.vy = 0
+                cat.grounded = true
             end
         end
 
-        if player.y > fallDeathY then
-            triggerGameOver()
+        if cat.y > pitY then
+            killCat()
         end
 
-        for _, enemy in ipairs(enemies) do
-            if enemy.active then
-                if enemy.moving then
-                    enemy.x = enemy.x + enemy.direction * enemy.speed * dt
-                    if enemy.x > enemy.spawnX + enemy.patrolRange then
-                        enemy.x = enemy.spawnX + enemy.patrolRange
-                        enemy.direction = -1
-                    elseif enemy.x < enemy.spawnX - enemy.patrolRange then
-                        enemy.x = enemy.spawnX - enemy.patrolRange
-                        enemy.direction = 1
-                    end
+        for _, e in ipairs(baddies) do
+            if e.alive then
+                e.x = e.x + e.dir * e.speed * dt
+                if e.x > e.homeX + e.range then
+                    e.x = e.homeX + e.range
+                    e.dir = -1
+                elseif e.x < e.homeX - e.range then
+                    e.x = e.homeX - e.range
+                    e.dir = 1
                 end
 
-                if checkCollision(player, enemy) then
-                    if player.dy > 0 and prevBottom <= enemy.y + enemy.height * 0.65 then
-                        enemy.active = false
-                        enemy.respawnTimer = 4.0
-                        player.dy = jumpForce * 0.65
+                if hitBox(cat, e) then
+                    if cat.vy > 0 and oldBottom <= e.y + e.h * 0.65 then
+                        e.alive = false
+                        e.respawn = 4.0
+                        cat.vy = jumpPower * 0.65
                         score = score + 100
-                        stompSound:stop()
-                        stompSound:play()
+                        spawnPopup(e.x, e.y - 8, "+100", {1, 0.9, 0.3})
+                        playSound(sounds.stomp)
                     else
-                        triggerGameOver()
+                        killCat()
                     end
                 end
             else
-                enemy.respawnTimer = enemy.respawnTimer - dt
-                if enemy.respawnTimer <= 0 then
-                    spawnEnemyAt(enemy)
+                e.respawn = e.respawn - dt
+                if e.respawn <= 0 then
+                    e.alive = true
+                    e.x = e.homeX
+                    e.y = e.homeY
                 end
             end
         end
 
-        for _, coin in ipairs(coins) do
-            if not coin.collected and checkCollision(player, coin) then
-                coin.collected = true
+        for _, c in ipairs(coins) do
+            if not c.got and hitBox(cat, c) then
+                c.got = true
                 score = score + 10
-                coinSound:stop()
-                coinSound:play()
+                spawnPopup(c.x, c.y - 6, "+10", {1, 0.95, 0.4})
+                playSound(sounds.coin)
             end
         end
 
-        if checkCollision(player, goal) then
-            triggerWin()
-        end
-
-        if player.x < 0 then
-            player.x = 0
-        end
-
-        player.animationTimer = player.animationTimer + dt
-        if player.animationTimer > 0.1 then
-            player.animationTimer = player.animationTimer - 0.1
-            player.animationFrame = player.animationFrame == 1 and 2 or 1
+        if hitBox(cat, flag) then
+            finishStage()
         end
     end
 
-    cameraX = math.max(0, player.x - love.graphics.getWidth() / 2 + player.width / 2)
+    if mode ~= "menu" and cat.x then
+        camX = math.max(0, cat.x - love.graphics.getWidth() * 0.5 + cat.w * 0.5)
+    end
+end
+
+function love.mousepressed(x, y, button)
+    if button == 1 and mode == "menu" then
+        if x >= playBtn.x and x <= playBtn.x + playBtn.w and y >= playBtn.y and y <= playBtn.y + playBtn.h then
+            startStage(selectedStage, true)
+        end
+    end
 end
 
 function love.keypressed(key)
     if key == "escape" then
-        love.event.quit()
-    elseif key == "r" and gameState == "gameover" then
-        loadLevel(currentLevel, false)
-    elseif (key == "n" or key == "return") and gameState == "won" then
-        if currentLevel < #levelsData then
-            loadLevel(currentLevel + 1, false)
+        if mode == "menu" then
+            love.event.quit()
         else
-            loadLevel(1, true)
+            mode = "menu"
+            setMusic("menu")
+        end
+    elseif key == "m" then
+        muted = not muted
+        if activeTrack then
+            if muted then activeTrack:pause() else activeTrack:play() end
+        end
+    elseif mode == "menu" then
+        if key == "1" then selectedStage = 1
+        elseif key == "2" then selectedStage = 2
+        elseif key == "3" then selectedStage = 3
+        elseif key == "left" or key == "a" then
+            selectedStage = ((selectedStage - 2) % #levels) + 1
+        elseif key == "right" or key == "d" then
+            selectedStage = (selectedStage % #levels) + 1
+        elseif key == "return" or key == "space" then
+            startStage(selectedStage, true)
+        end
+    elseif mode == "playing" then
+        if key == "space" or key == "w" or key == "up" then
+            cat.jumpBuffer = 0.12
+        end
+    elseif key == "r" and mode == "dead" then
+        startStage(stageNum, false)
+    elseif (key == "n" or key == "return") and mode == "won" then
+        if stageNum < #levels then
+            startStage(stageNum + 1, false)
+        else
+            mode = "menu"
+            setMusic("menu")
         end
     end
 end
 
 function love.draw()
-    love.graphics.clear(0.5, 0.8, 1.0)
-    drawBackground()
-    love.graphics.translate(-cameraX, 0)
+    love.graphics.clear(0.45, 0.72, 0.98)
 
-    love.graphics.setColor(0.15, 0.85, 0.35)
-    love.graphics.rectangle("fill", goal.x, goal.y, goal.width, goal.height)
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.rectangle("line", goal.x, goal.y, goal.width, goal.height)
-
-    love.graphics.setColor(0.5, 0.5, 0.5)
-    for _, platform in ipairs(level) do
-        love.graphics.rectangle("fill", platform.x, platform.y, platform.width, platform.height or 20)
+    if mode == "menu" then
+        drawMenu()
+        return
     end
 
-    love.graphics.setColor(1, 0.84, 0)
-    for _, coin in ipairs(coins) do
-        if not coin.collected then
-            love.graphics.circle("fill", coin.x + coin.width / 2, coin.y + coin.height / 2, 8)
-            love.graphics.circle("fill", coin.x + 4, coin.y + 4, 4)
-            love.graphics.circle("fill", coin.x + coin.width - 4, coin.y + coin.height - 4, 4)
-        end
-    end
+    love.graphics.push()
+    love.graphics.translate(-camX, 0)
 
-    for _, enemy in ipairs(enemies) do
-        love.graphics.setColor(1, 0.2, 0.2, 0.35)
-        love.graphics.circle("line", enemy.spawnX + enemy.width / 2, enemy.spawnY + enemy.height / 2, 6)
+    drawSprite(sprites.flag, flag.x, flag.y, flag.w, flag.h, false)
 
-        if enemy.active then
-            love.graphics.setColor(1, 0.2, 0.2)
-            love.graphics.rectangle("fill", enemy.x, enemy.y, enemy.width, enemy.height)
-            love.graphics.setColor(0, 0, 0)
-            love.graphics.circle("fill", enemy.x + 6, enemy.y + 8, 3)
-            love.graphics.circle("fill", enemy.x + enemy.width - 6, enemy.y + 8, 3)
-        end
-    end
-
-    if not player.facingRight then
-        love.graphics.scale(-1, 1)
-        drawPlayer(-(player.x + player.width), player.y, player.width, player.height)
-        love.graphics.scale(-1, 1)
-    else
-        drawPlayer(player.x, player.y, player.width, player.height)
-    end
-
-    love.graphics.translate(cameraX, 0)
-
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.print("Level: " .. currentLevel .. "/" .. #levelsData .. "  Score: " .. score, 10, 10)
-    love.graphics.print("Coins: " .. (totalCoins - countUncollectedCoins()) .. "/" .. totalCoins, 10, 30)
-
-    if gameState == "gameover" then
-        love.graphics.setColor(0, 0, 0, 0.78)
-        love.graphics.rectangle("fill", 40, 180, 320, 210)
-        love.graphics.setColor(1, 0.25, 0.25)
-        love.graphics.print("YOU DIED", 160, 205)
-        love.graphics.setColor(1, 1, 1)
-        love.graphics.print("Level: " .. currentLevel .. " | Score: " .. score, 115, 240)
-        love.graphics.print("Press 'R' to retry level", 115, 285)
-        love.graphics.print("Press 'Esc' to quit", 115, 315)
-    elseif gameState == "won" then
-        love.graphics.setColor(0, 0, 0, 0.78)
-        love.graphics.rectangle("fill", 40, 180, 320, 210)
-        love.graphics.setColor(0.25, 1, 0.45)
-        if currentLevel < #levelsData then
-            love.graphics.print("STAGE CLEARED!", 140, 205)
+    for _, plat in ipairs(tiles) do
+        if sprites.tile then
+            local tw = sprites.tile:getWidth()
+            local count = math.max(1, math.ceil(plat.w / tw))
+            for i = 0, count - 1 do
+                local segW = math.min(tw, plat.w - i * tw)
+                drawSprite(sprites.tile, plat.x + i * tw, plat.y, segW, plat.h, false)
+            end
         else
-            love.graphics.print("ALL STAGES WON!", 138, 205)
+            love.graphics.setColor(0.45, 0.42, 0.48)
+            love.graphics.rectangle("fill", plat.x, plat.y, plat.w, plat.h)
         end
+    end
+
+    for _, c in ipairs(coins) do
+        if not c.got then
+            drawSprite(sprites.coin, c.x, c.y, c.w, c.h, false)
+        end
+    end
+
+    for _, e in ipairs(baddies) do
+        if e.alive then
+            drawSprite(sprites.enemy, e.x, e.y, e.w, e.h, e.dir < 0)
+        end
+    end
+
+    local hop = cat.grounded and (math.abs(math.sin(cat.step)) * -2) or 0
+    drawSprite(sprites.cat, cat.x, cat.y + hop, cat.w, cat.h, not cat.facingRight)
+
+    for _, p in ipairs(popups) do
+        love.graphics.setColor(p.col[1], p.col[2], p.col[3], math.min(1, p.life * 1.6))
+        love.graphics.print(p.label, p.x, p.y)
+    end
+
+    love.graphics.pop()
+
+    local remaining = 0
+    for _, c in ipairs(coins) do if not c.got then remaining = remaining + 1 end end
+    love.graphics.setColor(0.1, 0.12, 0.18, 0.65)
+    love.graphics.rectangle("fill", 8, 8, 225, 42, 6, 6)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.print("Stage " .. stageNum .. "/" .. #levels .. "   Score " .. score, 16, 13)
+    love.graphics.print("Coins " .. (#coins - remaining) .. "/" .. #coins .. (muted and "   [Muted]" or ""), 16, 31)
+
+    if mode == "dead" then
+        love.graphics.setColor(0, 0, 0, 0.72)
+        love.graphics.rectangle("fill", 0, 0, 400, 600)
+        love.graphics.setColor(1, 0.35, 0.35)
+        love.graphics.printf("YOU DIED", 0, 225, 400, "center")
         love.graphics.setColor(1, 1, 1)
-        love.graphics.print("Score: " .. score, 155, 240)
-        if currentLevel < #levelsData then
-            love.graphics.print("Press 'N' or 'Enter' for next level", 85, 285)
-        else
-            love.graphics.print("Press 'N' or 'Enter' to play again", 85, 285)
-        end
-        love.graphics.print("Press 'Esc' to quit", 120, 315)
+        love.graphics.printf("Score: " .. score, 0, 255, 400, "center")
+        love.graphics.printf("Press R to retry   |   Esc for menu", 0, 290, 400, "center")
+    elseif mode == "won" then
+        love.graphics.setColor(0, 0, 0, 0.72)
+        love.graphics.rectangle("fill", 0, 0, 400, 600)
+        love.graphics.setColor(0.35, 1, 0.55)
+        local heading = (stageNum < #levels) and "STAGE CLEAR" or "YOU BEAT ALL STAGES"
+        love.graphics.printf(heading, 0, 225, 400, "center")
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.printf("Score: " .. score, 0, 255, 400, "center")
+        local nextHint = (stageNum < #levels) and "Press N or Enter for next stage" or "Press N or Enter for menu"
+        love.graphics.printf(nextHint, 0, 290, 400, "center")
     end
 end
+
